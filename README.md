@@ -8,6 +8,8 @@ English | [简体中文](./README-zh.md)
 
 Pi extension for **searching, auditing, and installing** pi packages from npm — with built-in security review and optional pi.dev enrichment.
 
+Developed and verified against Pi 1.8.0; the host Pi range is declared in `peerDependencies`.
+
 ## Features
 
 | Tool | What it does |
