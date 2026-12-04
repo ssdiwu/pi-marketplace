@@ -5,7 +5,7 @@
 import { Type, type Static } from "typebox";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { execFile } from "node:child_process";
-import { fullAudit } from "../security.js";
+import { fullAudit, type AuditReport } from "../security.js";
 import { formatAuditReport } from "../format.js";
 import { renderCollapsibleMarkdown, formatRiskBadge } from "../render.js";
 
@@ -17,6 +17,61 @@ const Params = Type.Object({
 });
 
 type ParamsType = Static<typeof Params>;
+
+export interface InstallConfirmation {
+  title: string;
+  message: string;
+}
+
+/**
+ * The single source of truth for the install gate. Detection (`overallRisk`)
+ * and coverage (`scanStatus`) are separate questions: a scan that never ran
+ * cannot pass, however few findings it produced.
+ */
+export function buildInstallConfirmation(report: AuditReport): InstallConfirmation {
+  const isHighRisk = report.overallRisk === "critical" || report.overallRisk === "high";
+
+  if (isHighRisk) {
+    return {
+      title: `⚠️ High Risk — Install ${report.packageName}?`,
+      message: [
+        `⚠️ **${report.overallRisk.toUpperCase()} RISK** detected in ${report.packageName}!`,
+        "",
+        `Found ${report.findings.length} issue(s) (${report.findings.filter((f) => f.severity === "critical" || f.severity === "high").length} high/critical).`,
+        "",
+        `**Summary**: ${report.summary}`,
+        "",
+        `Are you sure you want to install \`${report.packageName}\`?`,
+      ].join("\n"),
+    };
+  }
+
+  if (report.scanStatus !== "complete") {
+    return {
+      title: `⚠️ Audit Incomplete — Install ${report.packageName}?`,
+      message: [
+        `⚠️ **Audit incomplete for ${report.packageName}** — ${report.scanStatus === "failed" ? "the source scan failed" : report.scanStatus === "skipped" ? "the source scan was skipped" : "the source scan did not complete"}.`,
+        "",
+        "Only package metadata was checked. No findings does not mean the package is safe.",
+        "",
+        `**Summary**: ${report.summary}`,
+        "",
+        `Install \`${report.packageName}\` without a source scan?`,
+      ].join("\n"),
+    };
+  }
+
+  return {
+    title: `Install ${report.packageName}?`,
+    message: [
+      `✅ Audit passed for **${report.packageName}** (risk level: ${report.overallRisk})`,
+      "",
+      `${report.findings.length} finding(s) found. ${report.summary}`,
+      "",
+      `Install \`${report.packageName}\` now?`,
+    ].join("\n"),
+  };
+}
 
 export const marketplace_install = {
   name: "marketplace_install",
@@ -44,30 +99,9 @@ export const marketplace_install = {
     try {
       const report = await fullAudit(params.name, params.deepScan ?? true);
       const auditOutput = formatAuditReport(report);
-      const isHighRisk = report.overallRisk === "critical" || report.overallRisk === "high";
+      const { title, message } = buildInstallConfirmation(report);
 
-      const confirmMessage = isHighRisk
-        ? [
-            `⚠️ **${report.overallRisk.toUpperCase()} RISK** detected in ${params.name}!`,
-            "",
-            `Found ${report.findings.length} issue(s) (${report.findings.filter((f) => f.severity === "critical" || f.severity === "high").length} high/critical).`,
-            "",
-            `**Summary**: ${report.summary}`,
-            "",
-            `Are you sure you want to install \`${params.name}\`?`,
-          ].join("\n")
-        : [
-            `✅ Audit passed for **${params.name}** (risk level: ${report.overallRisk})`,
-            "",
-            `${report.findings.length} finding(s) found. ${report.summary}`,
-            "",
-            `Install \`${params.name}\` now?`,
-          ].join("\n");
-
-      const confirmed = await ctx.ui.confirm(
-        isHighRisk ? `⚠️ High Risk — Install ${params.name}?` : `Install ${params.name}?`,
-        confirmMessage,
-      );
+      const confirmed = await ctx.ui.confirm(title, message);
 
       if (!confirmed) {
         return {
@@ -75,7 +109,7 @@ export const marketplace_install = {
             type: "text" as const,
             text: ["❌ Installation cancelled by user.", "", "Audit report for reference:", auditOutput].join("\n"),
           }],
-          details: { packageName: params.name, installed: false, riskLevel: report.overallRisk },
+          details: { packageName: params.name, installed: false, riskLevel: report.overallRisk, scanStatus: report.scanStatus },
         };
       }
 
@@ -95,7 +129,7 @@ export const marketplace_install = {
             auditOutput,
           ].filter(Boolean).join("\n"),
         }],
-        details: { packageName: params.name, installed: true, riskLevel: report.overallRisk },
+        details: { packageName: params.name, installed: true, riskLevel: report.overallRisk, scanStatus: report.scanStatus },
       };
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
@@ -110,8 +144,12 @@ export const marketplace_install = {
     const name = (result.details?.packageName as string | undefined) ?? "?";
     const installed = result.details?.installed as boolean | undefined;
     const risk = (result.details?.riskLevel as string | undefined) ?? "info";
+    const scanStatus = (result.details?.scanStatus as string | undefined) ?? "complete";
+    const auditLabel = scanStatus === "complete"
+      ? formatRiskBadge(risk)
+      : `⚠️ INCOMPLETE (${risk.toUpperCase()})`;
     const summary = installed
-      ? `📥 Installed ${name} (Audit: ${formatRiskBadge(risk)})`
+      ? `📥 Installed ${name} (Audit: ${auditLabel})`
       : `📥 Install ${installed === false ? "cancelled" : "attempted"}: ${name}`;
     return renderCollapsibleMarkdown(result, options, theme, summary);
   },

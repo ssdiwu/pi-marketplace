@@ -44,6 +44,7 @@ export const marketplace_audit = {
           overallRisk: report.overallRisk,
           findingCount: report.findings.length,
           deepScanned: report.deepScanned,
+          scanStatus: report.scanStatus,
         },
       };
     } catch (error) {
@@ -55,6 +56,7 @@ export const marketplace_audit = {
           overallRisk: "info" as const,
           findingCount: 0,
           deepScanned: false,
+          scanStatus: "failed" as const,
           error: msg,
         },
       };
@@ -65,7 +67,11 @@ export const marketplace_audit = {
     const name = (result.details?.packageName as string | undefined) ?? "?";
     const risk = (result.details?.overallRisk as string | undefined) ?? "info";
     const count = (result.details?.findingCount as number | undefined) ?? 0;
-    const summary = `🔒 ${name}: ${formatRiskBadge(risk)} (${count} finding${count === 1 ? "" : "s"})`;
+    const scanStatus = (result.details?.scanStatus as string | undefined) ?? "complete";
+    const auditLabel = scanStatus === "complete"
+      ? formatRiskBadge(risk)
+      : `⚠️ INCOMPLETE (${risk.toUpperCase()})`;
+    const summary = `🔒 ${name}: ${auditLabel} (${count} finding${count === 1 ? "" : "s"})`;
     return renderCollapsibleMarkdown(result, options, theme, summary);
   },
 };

@@ -67,7 +67,7 @@ pi install npm:pi-marketplace
      - 🟠 高：`eval()`、`Function()`、`execSync()`、`spawn()`
      - 🟡 中：`process.env`、`child_process`、HTTP 请求
      - 🟢 低：`chmod`、`chown`
-5. **安装**：展示审计报告 → 要求用户明确确认 → 执行 `pi install`
+5. **安装**：展示审计报告 → 要求用户明确确认 → 执行 `pi install`。确认框区分「扫描已完成」与「扫描未完成（失败或跳过）」：后者显示为**审计不完整**，只说明包元数据被检查过，不会显示「审计通过」。
 
 ## 设计原则
 

@@ -67,7 +67,7 @@ Ask pi to find packages:
      - 🟠 High: `eval()`, `Function()`, `execSync()`, `spawn()`
      - 🟡 Medium: `process.env`, `child_process`, HTTP requests
      - 🟢 Low: `chmod`, `chown`
-5. **Install**: Shows audit report → requires explicit user confirmation → runs `pi install`
+5. **Install**: Shows audit report → requires explicit user confirmation → runs `pi install`. The confirmation distinguishes a completed scan from one that failed or was skipped: an incomplete scan is labeled **audit incomplete** and states that only package metadata was checked — it never claims the audit passed.
 
 ## Design Principles
 

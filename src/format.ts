@@ -101,6 +101,7 @@ export function formatAuditReport(report: AuditReport): string {
     "",
     `**Overall Risk**: ${riskEmoji} ${report.overallRisk.toUpperCase()}`,
     `**Version**: ${report.version}`,
+    `**Source Scan**: ${report.scanStatus === "complete" ? "✅ completed" : report.scanStatus === "failed" ? "⚠️ FAILED — source was not analyzed" : "⚪ skipped (metadata only)"}`,
     `**Scanned At**: ${new Date().toISOString()}`,
     "",
   ];
@@ -132,8 +133,17 @@ export function formatAuditReport(report: AuditReport): string {
     lines.push(`**Total**: ${report.findings.length} finding(s) (${report.findings.filter(f => f.severity === "critical" || f.severity === "high").length} high/critical)`);
     lines.push("");
   } else {
-    lines.push("### ✅ Source Scan", "");
-    lines.push("No dangerous patterns found in source code.", "");
+    lines.push("### " + (report.scanStatus === "complete" ? "✅ Source Scan" : "⚠️ Source Scan"), "");
+    lines.push(report.scanStatus === "complete"
+      ? "No dangerous patterns found in source code."
+      : "No source was scanned, so the absence of findings is not evidence of safety.", "");
+  }
+
+  // A failed scan still produces a finding ("Source scan unavailable"), so the
+  // coverage caveat above only covers the skipped case. State it unconditionally
+  // for every incomplete scan, including one that already reported a finding.
+  if (report.scanStatus !== "complete" && report.findings.length > 0) {
+    lines.push(`> ⚠️ **Coverage gap**: ${report.scanStatus === "failed" ? "the source scan failed" : "the source scan was skipped"}. Only package metadata was checked, so the absence of dangerous patterns is not evidence of safety.`, "");
   }
 
   // Summary

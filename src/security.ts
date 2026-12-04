@@ -28,6 +28,8 @@ export interface MetadataCheck {
   publishedAt: string;
 }
 
+export type ScanStatus = "complete" | "failed" | "skipped";
+
 export interface AuditReport {
   packageName: string;
   version: string;
@@ -36,6 +38,8 @@ export interface AuditReport {
   findings: Finding[];
   summary: string;
   deepScanned: boolean;
+  /** Whether the source scan actually completed. Coverage, not detection: `overallRisk` never implies this. */
+  scanStatus: ScanStatus;
 }
 
 // ---------------------------------------------------------------------------
@@ -96,7 +100,7 @@ export function metadataCheck(detail: PackageDetail): MetadataCheck {
 export async function quickAudit(name: string): Promise<AuditReport> {
   const { getPackageDetail } = await import("./api.js");
   const detail = await getPackageDetail(name);
-  return buildReport(name, detail.version, metadataCheck(detail), [], false);
+  return buildReport(name, detail.version, metadataCheck(detail), [], false, "skipped");
 }
 
 // ---------------------------------------------------------------------------
@@ -210,10 +214,12 @@ export async function fullAudit(name: string, deepScan = true): Promise<AuditRep
   const meta = metadataCheck(detail);
 
   let findings: Finding[] = [];
+  let scanStatus: ScanStatus = deepScan ? "complete" : "skipped";
   if (deepScan) {
     try {
       findings = await sourceScan(name);
     } catch (err) {
+      scanStatus = "failed";
       findings = [{
         severity: "info",
         pattern: "Source scan unavailable",
@@ -222,19 +228,20 @@ export async function fullAudit(name: string, deepScan = true): Promise<AuditRep
       }];
     }
   }
-  return buildReport(name, detail.version, meta, findings, deepScan);
+  return buildReport(name, detail.version, meta, findings, deepScan, scanStatus);
 }
 
 // ---------------------------------------------------------------------------
 // Report Builder
 // ---------------------------------------------------------------------------
 
-function buildReport(
+export function buildReport(
   name: string,
   version: string,
   meta: MetadataCheck,
   findings: Finding[],
   deepScanned: boolean,
+  scanStatus: ScanStatus,
 ): AuditReport {
   const crit = findings.filter((f) => f.severity === "critical").length;
   const high = findings.filter((f) => f.severity === "high").length;
@@ -250,6 +257,8 @@ function buildReport(
     parts.push(`⚠️ This extension contains ${crit} critical-risk patterns (file deletion, code execution). Review source before installing.`);
   } else if (hasExtensions && high > 0) {
     parts.push(`This extension contains ${high} high-risk patterns. Review recommended.`);
+  } else if (scanStatus === "failed") {
+    parts.push("Source scan failed, so the published source was not analyzed. Only package metadata was checked.");
   } else if (findings.length === 0 && deepScanned) {
     parts.push("No dangerous patterns found in published source code. Package appears safe based on static analysis.");
   } else if (!deepScanned) {
@@ -266,6 +275,7 @@ function buildReport(
     findings,
     summary: parts.join(" "),
     deepScanned,
+    scanStatus,
   };
 }
 

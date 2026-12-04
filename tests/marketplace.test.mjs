@@ -112,3 +112,80 @@ test('sourceScan scans dist output files', async () => {
   assert.equal(evalFinding.severity, 'high');
   assert.equal(evalFinding.line, 2);
 });
+
+// ---------------------------------------------------------------------------
+// Scan coverage vs detection: a scan that never ran must not read as a pass.
+// ---------------------------------------------------------------------------
+
+const META = {
+  types: ['extension'],
+  dependencyCount: 1,
+  peerDependencyCount: 0,
+  fileCount: 3,
+  unpackedSize: 1024,
+  isInsecure: false,
+  publishedAt: '2026-01-01T00:00:00.000Z',
+};
+
+const scanFailureFinding = [{
+  severity: 'info',
+  pattern: 'Source scan unavailable',
+  file: '',
+  context: 'Error: tarball download failed',
+}];
+
+test('failed source scan reports incomplete coverage, never a clean audit', async () => {
+  const report = security.buildReport('demo-pkg', '1.0.0', META, scanFailureFinding, true, 'failed');
+
+  assert.equal(report.scanStatus, 'failed');
+  assert.equal(report.overallRisk, 'info', 'detection level stays info: no dangerous pattern was found');
+  assert.match(report.summary, /Source scan failed/);
+  assert.doesNotMatch(report.summary, /appears safe/);
+
+  const formatted = format.formatAuditReport(report);
+  assert.match(formatted, /FAILED/);
+  assert.doesNotMatch(formatted, /No dangerous patterns found/);
+});
+
+test('install confirmation distinguishes incomplete audit from a pass', async () => {
+  const install = await import(pathToFileURL(join(buildDir, 'tools', 'install.js')).href);
+
+  const failed = security.buildReport('demo-pkg', '1.0.0', META, scanFailureFinding, true, 'failed');
+  const failedGate = install.buildInstallConfirmation(failed);
+  assert.doesNotMatch(failedGate.message, /Audit passed/);
+  assert.match(failedGate.message, /Audit incomplete/);
+  assert.match(failedGate.title, /Audit Incomplete/);
+
+  const skipped = security.buildReport('demo-pkg', '1.0.0', META, [], false, 'skipped');
+  const skippedGate = install.buildInstallConfirmation(skipped);
+  assert.doesNotMatch(skippedGate.message, /Audit passed/, 'skipped scan is not a pass either');
+  assert.match(skippedGate.title, /Audit Incomplete/);
+
+  const clean = security.buildReport('demo-pkg', '1.0.0', META, [], true, 'complete');
+  const cleanGate = install.buildInstallConfirmation(clean);
+  assert.match(cleanGate.message, /Audit passed/);
+  assert.equal(cleanGate.title, 'Install demo-pkg?');
+});
+
+test('high risk outranks an incomplete scan in the install gate', async () => {
+  const install = await import(pathToFileURL(join(buildDir, 'tools', 'install.js')).href);
+  const findings = [{ severity: 'critical', pattern: 'eval(', file: 'dist/index.js', line: 3 }];
+  const report = security.buildReport('demo-pkg', '1.0.0', META, findings, true, 'failed');
+  const gate = install.buildInstallConfirmation(report);
+  assert.match(gate.title, /High Risk/);
+  assert.match(gate.message, /CRITICAL RISK/);
+});
+
+test('a failed scan keeps the coverage caveat even when it already reported a finding', async () => {
+  const failed = security.buildReport('demo-pkg', '1.0.0', META, scanFailureFinding, true, 'failed');
+  const formatted = format.formatAuditReport(failed);
+
+  // The failure itself arrives as an info finding, so the findings branch runs.
+  // The caveat must not be limited to the empty-findings branch.
+  assert.match(formatted, /Coverage gap/);
+  assert.match(formatted, /Only package metadata was checked/);
+  assert.doesNotMatch(formatted, /No dangerous patterns found/);
+
+  const clean = security.buildReport('demo-pkg', '1.0.0', META, [], true, 'complete');
+  assert.doesNotMatch(format.formatAuditReport(clean), /Coverage gap/, 'a complete scan carries no caveat');
+});
