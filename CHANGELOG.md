@@ -6,7 +6,7 @@ For new releases, use headings in the format `## [x.y.z] - YYYY-MM-DD`. When an 
 
 ---
 
-## [Unreleased]
+## [0.1.6] - 2026-12-04
 
 ### Fixed
 
