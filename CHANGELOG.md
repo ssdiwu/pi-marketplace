@@ -6,6 +6,12 @@ For new releases, use headings in the format `## [x.y.z] - YYYY-MM-DD`. When an 
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- The install confirmation no longer reports a failed source scan as an audit pass. When the scan fails or is skipped, the confirmation, the audit report and the result summary are labeled as an incomplete audit and state that only package metadata was checked; `overallRisk` grading is unchanged.
+
 ## [0.1.5] - 2026-12-04
 
 - The development and verification baseline is aligned to Pi 1.8.0; `peerDependencies` are declared as `"*"` per Pi's official convention, so the host version is not constrained.
