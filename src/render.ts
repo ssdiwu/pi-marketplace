@@ -19,8 +19,27 @@
 // `renderResult` and skip this helper.
 // ---------------------------------------------------------------------------
 
-import { Text, Markdown, type Component } from "@earendil-works/pi-tui";
-import { keyHint, getMarkdownTheme } from "@earendil-works/pi-coding-agent";
+// No host TUI imports: pi and omp (>= 19.8, which dropped pi-tui) both accept
+// a plain rows object `{ render(width), invalidate() }`.
+export interface RowsComponent {
+  render(width: number): string[];
+  invalidate(): void;
+}
+
+function rows(lines: (width: number) => string[]): RowsComponent {
+  return { render: lines, invalidate() {} };
+}
+
+function wrapPlain(text: string, width: number): string[] {
+  const w = Math.max(1, width);
+  const out: string[] = [];
+  for (const line of text.split("\n")) {
+    const chars = Array.from(line);
+    if (chars.length === 0) out.push("");
+    for (let i = 0; i < chars.length; i += w) out.push(chars.slice(i, i + w).join(""));
+  }
+  return out;
+}
 
 // ---------------------------------------------------------------------------
 // Types — match the shape pi passes to renderResult
@@ -45,18 +64,15 @@ export function renderCollapsibleMarkdown(
   options: RenderOptions,
   theme: { fg: (color: string, text: string) => string },
   summary: string,
-): Component {
+): RowsComponent {
   if (options.isPartial) {
-    return new Text(theme.fg("warning", "⏳ Running..."), 0, 0);
+    const line = theme.fg("warning", "⏳ Running...");
+    return rows(() => [line]);
   }
 
   if (!options.expanded) {
-    const hint = keyHint("app.tools.expand", "to expand");
-    return new Text(
-      `${theme.fg("success", summary)}  ${theme.fg("dim", `(${hint})`)}`,
-      0,
-      0,
-    );
+    const line = `${theme.fg("success", summary)}  ${theme.fg("dim", "(ctrl+o to expand)")}`;
+    return rows(() => [line]);
   }
 
   const text = result.content
@@ -67,7 +83,7 @@ export function renderCollapsibleMarkdown(
     .map((c) => c.text)
     .join("\n");
 
-  return new Markdown(text, 0, 0, getMarkdownTheme());
+  return rows((width) => wrapPlain(text, width));
 }
 
 // ---------------------------------------------------------------------------

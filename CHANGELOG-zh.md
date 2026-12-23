@@ -6,6 +6,12 @@
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- 修复在 Oh My Pi 19.8 下扩展无法加载的问题：工具结果渲染不再依赖 `@earendil-works/pi-tui`，并移除该 peer/dev 依赖 (#1)。
+
 ## [0.1.6] - 2026-12-04
 
 ### Fixed
